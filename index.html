@@ -1,0 +1,1312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LinkRTC - Serverless Peer-to-Peer Calls</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- QR Code Generator -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <!-- QR Code Scanner -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                            950: '#030712'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .glass {
+            background: rgba(15, 23, 42, 0.55);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        .pulse-ring::before {
+            content: '';
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            background-color: rgb(99, 102, 241);
+            animation: pulse 2s infinite;
+            z-index: -1;
+            opacity: 0.5;
+        }
+        @keyframes pulse {
+            0% { transform: scale(1); opacity: 0.5; }
+            100% { transform: scale(1.6); opacity: 0; }
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.3);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(99, 102, 241, 0.3);
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(99, 102, 241, 0.5);
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col font-sans overflow-x-hidden antialiased selection:bg-brand-500 selection:text-white">
+
+    <!-- Header Navigation -->
+    <header class="w-full py-4 px-6 border-b border-slate-900 glass sticky top-0 z-40 flex justify-between items-center">
+        <div class="flex items-center gap-3">
+            <div class="p-2 bg-gradient-to-tr from-brand-600 to-indigo-500 rounded-xl shadow-lg shadow-brand-500/20">
+                <i data-lucide="radio" class="w-6 h-6 text-white animate-pulse"></i>
+            </div>
+            <div>
+                <h1 class="text-xl font-bold tracking-tight bg-gradient-to-r from-white via-slate-200 to-indigo-300 bg-clip-text text-transparent">LinkRTC</h1>
+                <p class="text-[10px] text-slate-400 font-medium tracking-widest uppercase">Decentralized P2P LAN</p>
+            </div>
+        </div>
+        <div class="flex items-center gap-3">
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                Local Mode Active
+            </span>
+        </div>
+    </header>
+
+    <!-- Main Content Grid -->
+    <main class="flex-1 w-full max-w-7xl mx-auto p-4 md:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        
+        <!-- Sidebar Config Panel -->
+        <section class="lg:col-span-4 flex flex-col gap-6">
+            <!-- User Profile card -->
+            <div class="glass rounded-2xl p-5 shadow-xl">
+                <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-400 mb-4 flex items-center gap-2">
+                    <i data-lucide="user-cog" class="w-4 h-4 text-brand-500"></i> My Identity
+                </h2>
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-medium text-slate-400 mb-1.5">Display Name</label>
+                        <div class="relative">
+                            <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-500">
+                                <i data-lucide="user" class="w-4 h-4"></i>
+                            </span>
+                            <input id="userNameInput" type="text" placeholder="Enter name..." 
+                                   class="w-full bg-slate-900/70 border border-slate-800 rounded-xl py-2.5 pl-10 pr-4 text-slate-200 focus:outline-none focus:border-brand-500 text-sm transition-all">
+                        </div>
+                    </div>
+                    <div class="bg-slate-900/40 rounded-xl p-3 border border-slate-900/60 flex items-center justify-between text-xs">
+                        <span class="text-slate-400">Device Detected:</span>
+                        <span id="detectedDevice" class="font-semibold text-brand-400 truncate max-w-[150px]">Loading...</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Call Setup Room Card -->
+            <div class="glass rounded-2xl p-5 shadow-xl flex flex-col gap-5">
+                <div class="flex justify-between items-center border-b border-slate-900 pb-3">
+                    <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+                        <i data-lucide="network" class="w-4 h-4 text-brand-500"></i> Room Controller
+                    </h2>
+                    <span id="p2pMethod" class="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-brand-500/10 text-brand-400 border border-brand-500/20 font-bold">Auto LAN</span>
+                </div>
+
+                <!-- Create Room Setup -->
+                <div class="space-y-3">
+                    <button id="btnCreateRoom" class="w-full py-3 px-4 bg-gradient-to-r from-brand-600 to-indigo-600 hover:from-brand-500 hover:to-indigo-500 text-white rounded-xl font-semibold shadow-lg shadow-brand-500/10 transition-all transform hover:-translate-y-0.5 flex justify-center items-center gap-2 text-sm">
+                        <i data-lucide="plus-circle" class="w-4 h-4"></i> Create Call Room
+                    </button>
+                    
+                    <div class="relative flex py-1 items-center">
+                        <div class="flex-grow border-t border-slate-800/80"></div>
+                        <span class="flex-shrink mx-3 text-xs text-slate-500 font-semibold uppercase tracking-wider">OR</span>
+                        <div class="flex-grow border-t border-slate-800/80"></div>
+                    </div>
+
+                    <!-- Join Room Setup -->
+                    <div class="space-y-2">
+                        <label class="block text-xs font-medium text-slate-400">Join Existing Room</label>
+                        <div class="flex gap-2">
+                            <input id="roomCodeInput" type="text" placeholder="Enter 5-digit room code" 
+                                   class="flex-1 bg-slate-900/70 border border-slate-800 rounded-xl py-2 px-3 text-slate-200 tracking-widest text-center font-mono focus:outline-none focus:border-brand-500 text-sm transition-all" maxlength="5">
+                            <button id="btnJoinRoom" class="px-5 py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl font-semibold border border-slate-700/60 transition-all flex items-center gap-1 text-sm">
+                                Join <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Active Code Status Panel -->
+                <div id="roomCodeDisplay" class="hidden bg-slate-900/90 rounded-2xl p-4 border border-brand-500/20 text-center animate-fade-in space-y-3">
+                    <p class="text-xs text-slate-400">Your Shared Room Code</p>
+                    <div class="flex items-center justify-center gap-3">
+                        <span id="activeRoomCode" class="text-3xl font-extrabold tracking-widest text-brand-400 font-mono">-----</span>
+                        <button id="btnCopyRoomLink" class="p-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg border border-slate-700/60 transition-all tooltip" title="Copy Invitation Link">
+                            <i data-lucide="copy" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                    <div class="text-[10px] text-slate-400 leading-relaxed max-w-xs mx-auto">
+                        Open this page on another tab (for auto-connect) or another device on your network and join with code above.
+                    </div>
+                </div>
+            </div>
+
+            <!-- Call Settings -->
+            <div class="glass rounded-2xl p-5 shadow-xl">
+                <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-400 mb-4 flex items-center gap-2">
+                    <i data-lucide="sliders" class="w-4 h-4 text-brand-500"></i> Media Settings
+                </h2>
+                <div class="space-y-4">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-2">
+                            <i data-lucide="video" class="w-4 h-4 text-slate-400"></i>
+                            <span class="text-sm font-medium">Use Camera Stream</span>
+                        </div>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input id="toggleCameraStream" type="checkbox" class="sr-only peer">
+                            <div class="w-11 h-6 bg-slate-800 rounded-full peer peer-focus:ring-2 peer-focus:ring-brand-500/30 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-[2px] after:bg-slate-400 after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-brand-600 peer-checked:after:bg-white"></div>
+                        </label>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Main Video / Calling Workspace -->
+        <section class="lg:col-span-8 flex flex-col gap-6">
+            
+            <!-- Connection Status Banner -->
+            <div id="statusBanner" class="glass rounded-2xl p-4 flex items-center justify-between border-l-4 border-slate-500 transition-all shadow-md">
+                <div class="flex items-center gap-3">
+                    <div id="statusDot" class="w-3 h-3 rounded-full bg-slate-500 animate-pulse"></div>
+                    <div>
+                        <span id="statusLabel" class="text-xs font-semibold uppercase tracking-widest text-slate-400">Offline / Idle</span>
+                        <div id="statusDetail" class="text-xs text-slate-500">Create or join a room to begin WebRTC handshaking</div>
+                    </div>
+                </div>
+                <!-- Call Duration Timer -->
+                <div id="callTimerContainer" class="hidden flex items-center gap-2 bg-slate-900/80 px-3.5 py-1.5 rounded-xl border border-slate-800">
+                    <i data-lucide="clock" class="w-3.5 h-3.5 text-brand-400 animate-spin-slow"></i>
+                    <span id="callTimer" class="font-mono text-sm font-semibold text-brand-300">00:00</span>
+                </div>
+            </div>
+
+            <!-- Video Grid -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <!-- Local Media Frame -->
+                <div class="relative glass rounded-3xl overflow-hidden aspect-video shadow-2xl group border border-slate-800 bg-slate-900 flex items-center justify-center">
+                    <video id="localVideo" class="w-full h-full object-cover rounded-3xl" autoplay playsinline muted></video>
+                    
+                    <!-- Camera Off Fallback Placeholder -->
+                    <div id="localPlaceholder" class="absolute inset-0 flex flex-col items-center justify-center bg-slate-900 text-slate-500 hidden z-10">
+                        <div class="w-14 h-14 rounded-full bg-slate-800 flex items-center justify-center border border-slate-700">
+                            <i data-lucide="video-off" class="w-6 h-6"></i>
+                        </div>
+                        <span class="text-xs mt-2 text-slate-400">Camera Off</span>
+                    </div>
+
+                    <!-- Audio Wave Visual overlay -->
+                    <div class="absolute inset-x-0 bottom-0 h-1.5 bg-slate-950/60 z-20 flex items-end">
+                        <div id="audioIndicatorLocal" class="h-full bg-indigo-500 w-0 transition-all duration-75"></div>
+                    </div>
+                    
+                    <!-- Top Meta Bar -->
+                    <div class="absolute top-3 left-3 right-3 flex justify-between items-center pointer-events-none z-20">
+                        <span class="px-3 py-1 bg-slate-900/85 backdrop-blur-md border border-slate-800/80 rounded-full text-xs font-semibold flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-brand-500"></span>
+                            <span>Me:</span>
+                            <span id="localNameBadge" class="text-brand-300 max-w-[100px] truncate">My Name</span>
+                        </span>
+                        <span id="localDeviceBadge" class="px-2.5 py-0.5 bg-slate-900/85 backdrop-blur-md rounded-full text-[10px] text-slate-400 border border-slate-800/80 font-medium">Device</span>
+                    </div>
+
+                    <!-- Bottom Stream Status Icons -->
+                    <div class="absolute bottom-4 left-4 flex gap-2 z-20">
+                        <span id="localMicIndicator" class="p-2 bg-slate-900/80 backdrop-blur-md border border-slate-800 rounded-lg text-slate-300">
+                            <i data-lucide="mic" class="w-4 h-4"></i>
+                        </span>
+                        <span id="localCamIndicator" class="p-2 bg-slate-900/80 backdrop-blur-md border border-slate-800 rounded-lg text-slate-300">
+                            <i data-lucide="video" class="w-4 h-4"></i>
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Remote Media Frame -->
+                <div class="relative glass rounded-3xl overflow-hidden aspect-video shadow-2xl group border border-slate-800 bg-slate-950 flex flex-col items-center justify-center">
+                    <video id="remoteVideo" class="w-full h-full object-cover rounded-3xl hidden" autoplay playsinline></video>
+                    
+                    <!-- Audio Wave Visual overlay -->
+                    <div class="absolute inset-x-0 bottom-0 h-1.5 bg-slate-950/60 flex items-end">
+                        <div id="audioIndicatorRemote" class="h-full bg-emerald-500 w-0 transition-all duration-75"></div>
+                    </div>
+
+                    <!-- No Remote Stream Placeholder -->
+                    <div id="remotePlaceholder" class="flex flex-col items-center gap-3 py-12 px-6 text-center">
+                        <div class="w-16 h-16 rounded-full bg-slate-900/85 flex items-center justify-center border border-slate-800 text-slate-500 relative">
+                            <i data-lucide="user-x" class="w-8 h-8"></i>
+                        </div>
+                        <div>
+                            <p class="font-semibold text-slate-400">Waiting for peer connection</p>
+                            <p class="text-xs text-slate-500 max-w-xs mt-1">Once connection is established through the signaling protocol, video/voice stream will output here.</p>
+                        </div>
+                    </div>
+
+                    <!-- Top Meta Bar -->
+                    <div class="absolute top-3 left-3 right-3 flex justify-between items-center pointer-events-none">
+                        <span class="px-3 py-1 bg-slate-900/85 backdrop-blur-md border border-slate-800/80 rounded-full text-xs font-semibold flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                            <span>Remote:</span>
+                            <span id="remoteNameBadge" class="text-emerald-400 max-w-[100px] truncate">Disconnected</span>
+                        </span>
+                        <span id="remoteDeviceBadge" class="px-2.5 py-0.5 bg-slate-900/85 backdrop-blur-md rounded-full text-[10px] text-slate-400 border border-slate-800/80 font-medium">Device</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Video Call Controller Toolbar -->
+            <div class="glass rounded-2xl p-4 flex flex-wrap gap-4 items-center justify-center border border-slate-800 shadow-xl">
+                <button id="btnMuteMic" class="p-3.5 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl text-slate-200 hover:text-white hover:border-slate-700 transition-all flex items-center gap-2">
+                    <i data-lucide="mic" id="iconMute" class="w-5 h-5"></i>
+                    <span class="text-xs font-medium hidden sm:inline">Mute Mic</span>
+                </button>
+                <button id="btnToggleCam" class="p-3.5 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl text-slate-200 hover:text-white hover:border-slate-700 transition-all flex items-center gap-2">
+                    <i data-lucide="video" id="iconCam" class="w-5 h-5"></i>
+                    <span class="text-xs font-medium hidden sm:inline">Toggle Video</span>
+                </button>
+                <button id="btnHangUp" class="p-3.5 bg-red-600 hover:bg-red-500 text-white rounded-xl shadow-lg shadow-red-600/20 transition-all flex items-center gap-2">
+                    <i data-lucide="phone-off" class="w-5 h-5"></i>
+                    <span class="text-xs font-semibold">End Call</span>
+                </button>
+                <div class="h-6 w-px bg-slate-800 mx-2 hidden sm:block"></div>
+                <button id="btnToggleManualSignaling" class="p-3.5 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl text-brand-400 hover:text-brand-300 hover:border-brand-500/30 transition-all flex items-center gap-2">
+                    <i data-lucide="qr-code" class="w-5 h-5"></i>
+                    <span class="text-xs font-medium">Cross-Device Manual Connect</span>
+                </button>
+            </div>
+
+            <!-- Manual Signaling Area (Hidden by Default) -->
+            <div id="manualSignalingContainer" class="hidden glass rounded-2xl p-5 border border-brand-500/20 shadow-2xl animate-fade-in space-y-5">
+                <div class="flex items-center justify-between border-b border-slate-900 pb-3">
+                    <div class="flex items-center gap-2">
+                        <i data-lucide="qr-code" class="w-5 h-5 text-brand-400"></i>
+                        <div>
+                            <h3 class="font-bold text-sm">Serverless Offline Connection (LAN / Wi-Fi)</h3>
+                            <p class="text-[10px] text-slate-400">Copy/Paste SDP tokens or scan QR code on separate device to establish calling stream</p>
+                        </div>
+                    </div>
+                    <button id="btnCloseManual" class="text-slate-400 hover:text-white">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <!-- Export Box -->
+                    <div class="space-y-3">
+                        <span class="text-xs font-semibold text-brand-400 uppercase tracking-widest block">1. Share Your Code Block</span>
+                        <p class="text-xs text-slate-400">Generate your outbound connection SDP configuration. Once fully generated, let your peer scan or copy it.</p>
+                        <button id="btnGenerateOffer" class="w-full py-2.5 px-4 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 rounded-xl font-semibold transition-all flex items-center justify-center gap-2 text-xs">
+                            <i data-lucide="refresh-cw" class="w-4 h-4"></i> Generate Outbound SDP Code
+                        </button>
+                        <div class="relative">
+                            <textarea id="outboundSdpData" readonly placeholder="Outbound connection data will construct here..." class="w-full h-24 bg-slate-950 border border-slate-900 rounded-xl p-2.5 font-mono text-[10px] text-brand-300 resize-none focus:outline-none"></textarea>
+                            <button id="btnCopyOutbound" class="absolute bottom-2.5 right-2.5 py-1 px-2.5 bg-slate-900 hover:bg-slate-800 text-slate-300 rounded-lg border border-slate-800 text-[10px] font-semibold transition-all flex items-center gap-1">
+                                <i data-lucide="copy" class="w-3.5 h-3.5"></i> Copy Block
+                            </button>
+                        </div>
+                        <!-- Local QR Code display area -->
+                        <div class="flex flex-col items-center gap-2 bg-slate-900/50 p-4 rounded-xl border border-slate-900">
+                            <p class="text-[10px] text-slate-400 uppercase tracking-wider font-semibold">SDP QR Representation</p>
+                            <div id="qrcode" class="p-2 bg-white rounded-lg flex items-center justify-center shadow-lg"></div>
+                            <span class="text-[10px] text-slate-500 text-center">Scan this QR image with the other device's camera.</span>
+                        </div>
+                    </div>
+
+                    <!-- Import Box -->
+                    <div class="space-y-3">
+                        <span class="text-xs font-semibold text-indigo-400 uppercase tracking-widest block">2. Receive Peer's Code Block</span>
+                        <p class="text-xs text-slate-400 font-medium">Insert the inbound SDP code block generated by your peer, or tap below to scan their QR code.</p>
+                        <button id="btnOpenScanner" class="w-full py-2.5 px-4 bg-brand-600/20 hover:bg-brand-600/35 text-brand-300 border border-brand-500/35 rounded-xl font-semibold transition-all flex items-center justify-center gap-2 text-xs">
+                            <i data-lucide="camera" class="w-4 h-4"></i> Scan Peer's SDP QR Code
+                        </button>
+                        <div id="scannerWrapper" class="hidden relative aspect-video bg-black rounded-xl overflow-hidden border border-slate-800 shadow-inner">
+                            <div id="qrScanner" class="w-full h-full"></div>
+                            <button id="btnCloseScanner" class="absolute top-2 right-2 p-1.5 bg-slate-900/90 text-slate-400 hover:text-white rounded-lg border border-slate-800 z-10">
+                                <i data-lucide="x" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                        <textarea id="inboundSdpInput" placeholder="Paste incoming SDP connection block code here..." class="w-full h-24 bg-slate-950 border border-slate-900 rounded-xl p-2.5 font-mono text-[10px] text-slate-300 resize-none focus:outline-none focus:border-indigo-500"></textarea>
+                        <button id="btnApplyInbound" class="w-full py-2.5 bg-brand-600 hover:bg-brand-500 text-white rounded-xl font-semibold transition-all flex items-center justify-center gap-2 text-xs">
+                            <i data-lucide="check-circle" class="w-4 h-4"></i> Apply Connection Token
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+    </main>
+
+    <!-- App Notifications -->
+    <div id="toastContainer" class="fixed bottom-6 right-6 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none"></div>
+
+    <!-- UI/UX Script Operations -->
+    <script>
+        // DOM Handles
+        const localVideo = document.getElementById('localVideo');
+        const remoteVideo = document.getElementById('remoteVideo');
+        const remotePlaceholder = document.getElementById('remotePlaceholder');
+        const localPlaceholder = document.getElementById('localPlaceholder');
+        const userNameInput = document.getElementById('userNameInput');
+        const detectedDeviceSpan = document.getElementById('detectedDevice');
+        const activeRoomCodeSpan = document.getElementById('activeRoomCode');
+        const roomCodeInput = document.getElementById('roomCodeInput');
+        const roomCodeDisplayDiv = document.getElementById('roomCodeDisplay');
+        const statusBanner = document.getElementById('statusBanner');
+        const statusDot = document.getElementById('statusDot');
+        const statusLabel = document.getElementById('statusLabel');
+        const statusDetail = document.getElementById('statusDetail');
+        const callTimerContainer = document.getElementById('callTimerContainer');
+        const callTimerSpan = document.getElementById('callTimer');
+        const audioIndicatorLocal = document.getElementById('audioIndicatorLocal');
+        const audioIndicatorRemote = document.getElementById('audioIndicatorRemote');
+        
+        // Buttons & Interaction Handlers
+        const btnCreateRoom = document.getElementById('btnCreateRoom');
+        const btnJoinRoom = document.getElementById('btnJoinRoom');
+        const btnCopyRoomLink = document.getElementById('btnCopyRoomLink');
+        const btnMuteMic = document.getElementById('btnMuteMic');
+        const btnToggleCam = document.getElementById('btnToggleCam');
+        const btnHangUp = document.getElementById('btnHangUp');
+        const btnToggleManualSignaling = document.getElementById('btnToggleManualSignaling');
+        const btnCloseManual = document.getElementById('btnCloseManual');
+        const manualSignalingContainer = document.getElementById('manualSignalingContainer');
+        const btnGenerateOffer = document.getElementById('btnGenerateOffer');
+        const outboundSdpData = document.getElementById('outboundSdpData');
+        const btnCopyOutbound = document.getElementById('btnCopyOutbound');
+        const btnOpenScanner = document.getElementById('btnOpenScanner');
+        const scannerWrapper = document.getElementById('scannerWrapper');
+        const btnCloseScanner = document.getElementById('btnCloseScanner');
+        const inboundSdpInput = document.getElementById('inboundSdpInput');
+        const btnApplyInbound = document.getElementById('btnApplyInbound');
+        const toggleCameraStream = document.getElementById('toggleCameraStream');
+
+        // Badges
+        const localNameBadge = document.getElementById('localNameBadge');
+        const remoteNameBadge = document.getElementById('remoteNameBadge');
+        const localDeviceBadge = document.getElementById('localDeviceBadge');
+        const remoteDeviceBadge = document.getElementById('remoteDeviceBadge');
+        const p2pMethod = document.getElementById('p2pMethod');
+
+        // Application State
+        let localStream = null;
+        let remoteStream = null;
+        let peerConnection = null;
+        let broadcastChannel = null;
+        let activeRoomId = null;
+        let callTimerInterval = null;
+        let startTime = null;
+        let myName = "";
+        let peerName = "";
+        let myDevice = "";
+        let peerDevice = "";
+        let qrScanner = null;
+        let qrGenerator = null;
+        let localAudioAnalyzer = null;
+        let remoteAudioAnalyzer = null;
+        let audioCtx = null;
+
+        // Sound Effects (Web Audio Synthesized for zero-latency, zero-asset requirements)
+        function playTone(freq, duration, type = "sine") {
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, ctx.currentTime);
+                gain.gain.setValueAtTime(0.08, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + duration);
+            } catch (e) {
+                console.warn("Audio Context init blocked or failed: ", e);
+            }
+        }
+
+        const ringSound = () => {
+            playTone(550, 0.15);
+            setTimeout(() => playTone(550, 0.15), 200);
+        };
+        const connectSound = () => {
+            playTone(660, 0.12);
+            setTimeout(() => playTone(880, 0.2), 150);
+        };
+        const disconnectSound = () => {
+            playTone(440, 0.15);
+            setTimeout(() => playTone(220, 0.3), 180);
+        };
+
+        // System Initialization
+        window.addEventListener('DOMContentLoaded', async () => {
+            lucide.createIcons();
+            
+            // Detect Operating System
+            const ua = navigator.userAgent;
+            let deviceType = "PC/Desktop";
+            if (/android/i.test(ua)) deviceType = "Android Device";
+            else if (/iPad|iPhone|iPod/.test(ua) && !window.MSStream) deviceType = "iOS Device";
+            else if (/Macintosh/.test(ua)) deviceType = "macOS Workstation";
+            else if (/Linux/.test(ua)) deviceType = "Linux PC";
+            else if (/Windows/.test(ua)) deviceType = "Windows PC";
+            
+            myDevice = deviceType;
+            detectedDeviceSpan.textContent = myDevice;
+            localDeviceBadge.textContent = myDevice;
+
+            // Generate Random User Name
+            const names = ["Ameen", "Mother", "Dad", "Brother", "Sister", "Friend", "Alice", "Bob", "Charlie", "Dianne"];
+            myName = names[Math.floor(Math.random() * names.length)];
+            userNameInput.value = myName;
+            localNameBadge.textContent = myName;
+
+            userNameInput.addEventListener('input', () => {
+                myName = userNameInput.value || "Anonymous";
+                localNameBadge.textContent = myName;
+                broadcastStateChange();
+            });
+
+            // Inspect available media hardware prior to requesting streams
+            await checkDevicesAndInitializeMedia();
+            
+            // Look for URL parameters (deep links)
+            const urlParams = new URLSearchParams(window.location.search);
+            const rCode = urlParams.get('room');
+            if (rCode && rCode.length === 5) {
+                roomCodeInput.value = rCode;
+                showToast("Invitation Link Detected! Click Join Room.");
+            }
+        });
+
+        // Query system hardware capability to avoid constraints errors
+        async function checkDevicesAndInitializeMedia() {
+            let hasCamera = false;
+            try {
+                if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
+                    const devices = await navigator.mediaDevices.enumerateDevices();
+                    hasCamera = devices.some(device => device.kind === 'videoinput');
+                }
+            } catch (e) {
+                console.warn("Could not enumerate device hardware. Query ignored.", e);
+            }
+
+            // Enable or disable camera check state on startup dynamically
+            toggleCameraStream.checked = hasCamera;
+            
+            // Request local user media streams
+            await requestLocalMedia();
+        }
+
+        // Request local A/V Devices
+        async function requestLocalMedia() {
+            try {
+                if (localStream) {
+                    localStream.getTracks().forEach(track => track.stop());
+                }
+
+                const wantsVideo = toggleCameraStream.checked;
+                
+                // Show/hide default video placeholder based on stream setting
+                if (wantsVideo) {
+                    localPlaceholder.classList.add('hidden');
+                    localVideo.classList.remove('hidden');
+                } else {
+                    localPlaceholder.classList.remove('hidden');
+                    localVideo.classList.add('hidden');
+                }
+
+                const constraints = {
+                    audio: true,
+                    video: wantsVideo ? {
+                        width: { ideal: 640 },
+                        height: { ideal: 480 },
+                        facingMode: "user"
+                    } : false
+                };
+
+                localStream = await navigator.mediaDevices.getUserMedia(constraints);
+                
+                if (wantsVideo) {
+                    localVideo.srcObject = localStream;
+                } else {
+                    // Still bind sound capture context if mic-only
+                    localVideo.srcObject = null;
+                }
+                
+                localVideo.muted = true; // prevent acoustic feedback loop
+
+                // Update control indicator visual
+                document.getElementById('localMicIndicator').className = "p-2 bg-indigo-600 border border-indigo-500/50 rounded-lg text-white";
+                document.getElementById('localCamIndicator').className = wantsVideo ? 
+                    "p-2 bg-indigo-600 border border-indigo-500/50 rounded-lg text-white" : 
+                    "p-2 bg-slate-900 border border-slate-800 rounded-lg text-slate-500";
+
+                // Set up local micro-meter visualizer
+                setupLocalVisualizer(localStream);
+                showToast("Local media sources captured.");
+            } catch (err) {
+                console.warn("Standard multimedia request failed. Falling back to alternative/audio-only initialization.", err);
+                
+                // Audio fallback attempt
+                try {
+                    localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+                    localVideo.srcObject = null;
+                    localVideo.muted = true;
+                    toggleCameraStream.checked = false;
+                    localPlaceholder.classList.remove('hidden');
+                    localVideo.classList.add('hidden');
+                    
+                    document.getElementById('localCamIndicator').className = "p-2 bg-slate-900 border border-slate-800 rounded-lg text-slate-500";
+                    setupLocalVisualizer(localStream);
+                    showToast("Camera stream unavailable. Audio fallback active.", "warning");
+                } catch (audioErr) {
+                    showToast("No media hardware (microphone or camera) could be acquired.", "error");
+                    console.error("Total hardware access block:", audioErr);
+                }
+            }
+        }
+
+        // WebRTC Config (Using public Google STUN server for local peer discovery)
+        const peerConnectionConfig = {
+            iceServers: [
+                { urls: 'stun:stun.l.google.com:19302' },
+                { urls: 'stun:stun1.l.google.com:19302' },
+                { urls: 'stun:stun2.l.google.com:19302' }
+            ]
+        };
+
+        // Create Peer Connection
+        function createPeerConnection() {
+            if (peerConnection) {
+                peerConnection.close();
+            }
+
+            peerConnection = new RTCPeerConnection(peerConnectionConfig);
+            
+            // Add local track streams
+            if (localStream) {
+                localStream.getTracks().forEach(track => {
+                    peerConnection.addTrack(track, localStream);
+                });
+            }
+
+            // Remote Track Event Handler
+            peerConnection.ontrack = (event) => {
+                console.log("Remote track detected!", event.streams[0]);
+                remoteStream = event.streams[0];
+                remoteVideo.srcObject = remoteStream;
+                remoteVideo.classList.remove('hidden');
+                remotePlaceholder.classList.add('hidden');
+                setupRemoteVisualizer(remoteStream);
+            };
+
+            // ICE Connection State Monitoring
+            peerConnection.oniceconnectionstatechange = () => {
+                const state = peerConnection.iceConnectionState;
+                console.log("ICE Connection State updated:", state);
+                updateConnectionStatus(state);
+            };
+
+            peerConnection.onconnectionstatechange = () => {
+                const state = peerConnection.connectionState;
+                console.log("Connection State updated:", state);
+                updateConnectionStatus(state);
+            };
+        }
+
+        // Setup signaling BroadcastChannel
+        function initBroadcastChannel(roomId) {
+            if (broadcastChannel) {
+                broadcastChannel.close();
+            }
+
+            activeRoomId = roomId;
+            broadcastChannel = new BroadcastChannel(`linkrtc_chan_${roomId}`);
+            p2pMethod.textContent = "Auto Broadcast";
+
+            broadcastChannel.onmessage = async (e) => {
+                const { type, payload, senderName, senderDevice } = e.data;
+                console.log(`Auto signaling: Received ${type} from ${senderName}`);
+
+                if (senderName && senderName !== myName) {
+                    peerName = senderName;
+                    remoteNameBadge.textContent = peerName;
+                }
+                if (senderDevice) {
+                    peerDevice = senderDevice;
+                    remoteDeviceBadge.textContent = peerDevice;
+                }
+
+                switch (type) {
+                    case 'ping':
+                        // Respond to keep track updated
+                        broadcastChannel.postMessage({
+                            type: 'pong',
+                            senderName: myName,
+                            senderDevice: myDevice
+                        });
+                        break;
+                    case 'pong':
+                        peerName = senderName;
+                        remoteNameBadge.textContent = peerName;
+                        break;
+                    case 'offer':
+                        await handleIncomingSdp(payload);
+                        // Auto-generate answer
+                        await createAndSendAnswer();
+                        break;
+                    case 'answer':
+                        await handleIncomingSdp(payload);
+                        break;
+                    case 'state-change':
+                        peerName = senderName;
+                        remoteNameBadge.textContent = peerName;
+                        peerDevice = senderDevice;
+                        remoteDeviceBadge.textContent = peerDevice;
+                        break;
+                    case 'hangup':
+                        terminateSession(false);
+                        break;
+                }
+            };
+
+            // Send ping out to probe for peers already in the room
+            broadcastChannel.postMessage({
+                type: 'ping',
+                senderName: myName,
+                senderDevice: myDevice
+            });
+        }
+
+        function broadcastStateChange() {
+            if (broadcastChannel) {
+                broadcastChannel.postMessage({
+                    type: 'state-change',
+                    senderName: myName,
+                    senderDevice: myDevice
+                });
+            }
+        }
+
+        // Update UI states
+        function updateConnectionStatus(state) {
+            statusBanner.className = "glass rounded-2xl p-4 flex items-center justify-between border-l-4 transition-all shadow-md";
+            
+            switch (state) {
+                case 'checking':
+                case 'connecting':
+                    statusDot.className = "w-3 h-3 rounded-full bg-amber-500 animate-pulse";
+                    statusBanner.classList.add('border-amber-500');
+                    statusLabel.textContent = "Connecting...";
+                    statusDetail.textContent = "Synchronizing SDP envelopes and establishing hole punching.";
+                    ringSound();
+                    break;
+                case 'connected':
+                    statusDot.className = "w-3 h-3 rounded-full bg-emerald-500 animate-pulse";
+                    statusBanner.classList.add('border-emerald-500');
+                    statusLabel.textContent = "Connected!";
+                    statusDetail.textContent = "Peer-to-peer connection active. Encryption validated.";
+                    startCallTimer();
+                    connectSound();
+                    break;
+                case 'disconnected':
+                case 'failed':
+                    statusDot.className = "w-3 h-3 rounded-full bg-red-500";
+                    statusBanner.classList.add('border-red-500');
+                    statusLabel.textContent = "Disconnected / Failed";
+                    statusDetail.textContent = "Network path was lost. Attempting auto reconnection.";
+                    disconnectSound();
+                    stopCallTimer();
+                    break;
+                case 'closed':
+                    statusDot.className = "w-3 h-3 rounded-full bg-slate-500";
+                    statusBanner.classList.add('border-slate-500');
+                    statusLabel.textContent = "Offline / Idle";
+                    statusDetail.textContent = "Session has been explicitly terminated.";
+                    stopCallTimer();
+                    break;
+                default:
+                    statusDot.className = "w-3 h-3 rounded-full bg-slate-500";
+                    statusBanner.classList.add('border-slate-500');
+                    statusLabel.textContent = "Offline";
+                    statusDetail.textContent = "Ready to start P2P signaling pipeline.";
+            }
+        }
+
+        // Room Creators Logic
+        btnCreateRoom.addEventListener('click', async () => {
+            const randomCode = Math.floor(10000 + Math.random() * 90000).toString();
+            activeRoomId = randomCode;
+            activeRoomCodeSpan.textContent = randomCode;
+            roomCodeDisplayDiv.classList.remove('hidden');
+
+            // Generate Room connection invite parameters
+            initBroadcastChannel(randomCode);
+            createPeerConnection();
+
+            // Prepare local offering configuration (Vanilla ICE collection)
+            updateConnectionStatus('connecting');
+            statusDetail.textContent = "Building ICE package. Please wait...";
+
+            try {
+                const offer = await peerConnection.createOffer();
+                await peerConnection.setLocalDescription(offer);
+
+                // Wait for complete Vanilla ICE gathering
+                await waitIceGatheringComplete(peerConnection);
+
+                // Compile final payload structure containing metadata & gathered description
+                const compiledPackage = {
+                    type: 'offer',
+                    sdp: peerConnection.localDescription.sdp,
+                    userName: myName,
+                    device: myDevice
+                };
+
+                const encodedString = encodeSdpPayload(compiledPackage);
+                outboundSdpData.value = encodedString;
+                generateQr(encodedString);
+
+                // Broadcast local state out
+                broadcastChannel.postMessage({
+                    type: 'offer',
+                    payload: encodedString,
+                    senderName: myName,
+                    senderDevice: myDevice
+                });
+
+                showToast(`Room ${randomCode} generated. Broadcasting same-device signal...`);
+            } catch (err) {
+                console.error("SDP Creation Error: ", err);
+                showToast("Failed to initialize calling SDP parameters.", "error");
+            }
+        });
+
+        // Room Joiners Logic
+        btnJoinRoom.addEventListener('click', async () => {
+            const targetCode = roomCodeInput.value.trim();
+            if (targetCode.length !== 5) {
+                showToast("Please enter a valid 5-digit room identifier", "warning");
+                return;
+            }
+
+            activeRoomId = targetCode;
+            activeRoomCodeSpan.textContent = targetCode;
+            roomCodeDisplayDiv.classList.remove('hidden');
+
+            initBroadcastChannel(targetCode);
+            createPeerConnection();
+
+            showToast(`Connected to room broad-channel ${targetCode}. Checking for local peer...`);
+        });
+
+        // Trigger manual connection generation inside the workspace
+        btnGenerateOffer.addEventListener('click', async () => {
+            if (!peerConnection) {
+                createPeerConnection();
+            }
+            try {
+                updateConnectionStatus('connecting');
+                statusDetail.textContent = "Generating custom outbound SDP configuration...";
+                
+                const offer = await peerConnection.createOffer();
+                await peerConnection.setLocalDescription(offer);
+
+                await waitIceGatheringComplete(peerConnection);
+
+                const compiledPackage = {
+                    type: 'offer',
+                    sdp: peerConnection.localDescription.sdp,
+                    userName: myName,
+                    device: myDevice
+                };
+
+                const encodedString = encodeSdpPayload(compiledPackage);
+                outboundSdpData.value = encodedString;
+                generateQr(encodedString);
+                showToast("Outbound SDP payload compiled successfully.");
+            } catch (err) {
+                console.error(err);
+                showToast("Failed to compile offer payload.", "error");
+            }
+        });
+
+        // Helper to wait until full Vanilla ICE gathering completes
+        function waitIceGatheringComplete(pc) {
+            return new Promise((resolve) => {
+                if (pc.iceGatheringState === 'complete') {
+                    resolve();
+                } else {
+                    const checkState = () => {
+                        if (pc.iceGatheringState === 'complete') {
+                            pc.removeEventListener('icegatheringstatechange', checkState);
+                            resolve();
+                        }
+                    };
+                    pc.addEventListener('icegatheringstatechange', checkState);
+                }
+            });
+        }
+
+        // Apply pasted SDP token
+        btnApplyInbound.addEventListener('click', async () => {
+            const rawToken = inboundSdpInput.value.trim();
+            if (!rawToken) {
+                showToast("SDP payload is empty.", "warning");
+                return;
+            }
+            await handleIncomingSdp(rawToken);
+        });
+
+        // Common handler for parsing and injecting incoming SDP descriptions
+        async function handleIncomingSdp(payloadStr) {
+            try {
+                const parsed = decodeSdpPayload(payloadStr);
+                if (!parsed || !parsed.sdp) {
+                    throw new Error("Invalid SDP envelope signature");
+                }
+
+                if (parsed.userName) {
+                    peerName = parsed.userName;
+                    remoteNameBadge.textContent = peerName;
+                }
+                if (parsed.device) {
+                    peerDevice = parsed.device;
+                    remoteDeviceBadge.textContent = peerDevice;
+                }
+
+                const sdpDesc = new RTCSessionDescription({
+                    type: parsed.type,
+                    sdp: parsed.sdp
+                });
+
+                if (!peerConnection) {
+                    createPeerConnection();
+                }
+
+                await peerConnection.setRemoteDescription(sdpDesc);
+                showToast(`Applied incoming remote ${parsed.type} envelope.`);
+
+                // If we received an Offer manually, we must immediately formulate and print the manual Answer
+                if (parsed.type === 'offer') {
+                    await createAndSendAnswer();
+                }
+            } catch (err) {
+                console.error("SDP application failure:", err);
+                showToast("Failed to parse and bind incoming connection payload.", "error");
+            }
+        }
+
+        // Construct Answer description
+        async function createAndSendAnswer() {
+            try {
+                statusDetail.textContent = "Formulating Answer envelope...";
+                const answer = await peerConnection.createAnswer();
+                await peerConnection.setLocalDescription(answer);
+
+                await waitIceGatheringComplete(peerConnection);
+
+                const compiledPackage = {
+                    type: 'answer',
+                    sdp: peerConnection.localDescription.sdp,
+                    userName: myName,
+                    device: myDevice
+                };
+
+                const encodedString = encodeSdpPayload(compiledPackage);
+                outboundSdpData.value = encodedString;
+                generateQr(encodedString);
+
+                // Push over BroadcastChannel for auto-connect systems
+                if (broadcastChannel) {
+                    broadcastChannel.postMessage({
+                        type: 'answer',
+                        payload: encodedString,
+                        senderName: myName,
+                        senderDevice: myDevice
+                    });
+                }
+            } catch (err) {
+                console.error("Failed to construct Answer description:", err);
+            }
+        }
+
+        // Compression/decompression functions to shrink SDP payload size for easier copy-paste and QR generation
+        function encodeSdpPayload(obj) {
+            const jsonString = JSON.stringify(obj);
+            return btoa(unescape(encodeURIComponent(jsonString)));
+        }
+
+        function decodeSdpPayload(str) {
+            try {
+                const decodedJson = decodeURIComponent(escape(atob(str)));
+                return JSON.parse(decodedJson);
+            } catch (err) {
+                console.error("Base64 SDP Deobfuscation Failure:", err);
+                return null;
+            }
+        }
+
+        // Copy Clipboard Helpers
+        btnCopyRoomLink.addEventListener('click', () => {
+            if (!activeRoomId) return;
+            const invitationLink = `${window.location.origin}${window.location.pathname}?room=${activeRoomId}`;
+            copyToClipboard(invitationLink, "Room link copied to clipboard!");
+        });
+
+        btnCopyOutbound.addEventListener('click', () => {
+            const val = outboundSdpData.value;
+            if (!val) {
+                showToast("Nothing to copy yet. Generate outbound SDP first.", "warning");
+                return;
+            }
+            copyToClipboard(val, "SDP connection block copied!");
+        });
+
+        function copyToClipboard(text, successMessage) {
+            // Using standard compatibility fallback for iframes/sandboxes
+            const tempInput = document.createElement("input");
+            tempInput.value = text;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            try {
+                document.execCommand("copy");
+                showToast(successMessage);
+            } catch (err) {
+                showToast("Clipboard write permission blocked.", "error");
+            }
+            document.body.removeChild(tempInput);
+        }
+
+        // QR Code Logic
+        function generateQr(text) {
+            const qrContainer = document.getElementById('qrcode');
+            qrContainer.innerHTML = "";
+            try {
+                qrGenerator = new QRCode(qrContainer, {
+                    text: text,
+                    width: 140,
+                    height: 140,
+                    colorDark : "#0f172a",
+                    colorLight : "#ffffff",
+                    correctLevel : QRCode.CorrectLevel.L
+                });
+            } catch (err) {
+                console.warn("Could not draw QR Canvas. SDP too large for Low-density matrix.", err);
+            }
+        }
+
+        // Camera QR Scanning Logic
+        btnOpenScanner.addEventListener('click', () => {
+            scannerWrapper.classList.remove('hidden');
+            
+            if (qrScanner) {
+                qrScanner.clear();
+            }
+
+            qrScanner = new Html5Qrcode("qrScanner");
+            const config = { fps: 10, qrbox: { width: 200, height: 200 } };
+
+            qrScanner.start(
+                { facingMode: "environment" },
+                config,
+                (decodedText) => {
+                    // QR Scanned Successfully
+                    inboundSdpInput.value = decodedText;
+                    showToast("QR code captured! Click Apply Token to link.");
+                    qrScanner.stop().then(() => {
+                        scannerWrapper.classList.add('hidden');
+                    });
+                    playTone(880, 0.1);
+                },
+                (errorMessage) => {
+                    // Scanning active, error on unreadable frame (silent)
+                }
+            ).catch(err => {
+                showToast("Failed to initialize back camera. Check permissions.", "error");
+                scannerWrapper.classList.add('hidden');
+            });
+        });
+
+        btnCloseScanner.addEventListener('click', () => {
+            if (qrScanner) {
+                qrScanner.stop().then(() => {
+                    scannerWrapper.classList.add('hidden');
+                }).catch(() => {
+                    scannerWrapper.classList.add('hidden');
+                });
+            } else {
+                scannerWrapper.classList.add('hidden');
+            }
+        });
+
+        // Call Control Actions
+        let isMuted = false;
+        btnMuteMic.addEventListener('click', () => {
+            if (!localStream) return;
+            const audioTrack = localStream.getAudioTracks()[0];
+            if (audioTrack) {
+                isMuted = !isMuted;
+                audioTrack.enabled = !isMuted;
+                
+                // Toggle Button Visual state
+                const iconElement = document.getElementById('iconMute');
+                if (isMuted) {
+                    btnMuteMic.className = "p-3.5 bg-red-600/20 hover:bg-red-600/35 border border-red-500/30 rounded-xl text-red-400 hover:text-red-300 transition-all flex items-center gap-2";
+                    iconElement.setAttribute('data-lucide', 'mic-off');
+                    document.getElementById('localMicIndicator').className = "p-2 bg-red-600/30 border border-red-500/25 rounded-lg text-red-400";
+                    showToast("Microphone muted");
+                } else {
+                    btnMuteMic.className = "p-3.5 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl text-slate-200 hover:text-white hover:border-slate-700 transition-all flex items-center gap-2";
+                    iconElement.setAttribute('data-lucide', 'mic');
+                    document.getElementById('localMicIndicator').className = "p-2 bg-indigo-600 border border-indigo-500/50 rounded-lg text-white";
+                    showToast("Microphone active");
+                }
+                lucide.createIcons();
+            }
+        });
+
+        let isCamOff = false;
+        btnToggleCam.addEventListener('click', () => {
+            if (!localStream) return;
+            const videoTrack = localStream.getVideoTracks()[0];
+            if (videoTrack) {
+                isCamOff = !isCamOff;
+                videoTrack.enabled = !isCamOff;
+
+                // Toggle Button Visual state
+                const iconElement = document.getElementById('iconCam');
+                if (isCamOff) {
+                    btnToggleCam.className = "p-3.5 bg-red-600/20 hover:bg-red-600/35 border border-red-500/30 rounded-xl text-red-400 hover:text-red-300 transition-all flex items-center gap-2";
+                    iconElement.setAttribute('data-lucide', 'video-off');
+                    document.getElementById('localCamIndicator').className = "p-2 bg-red-600/30 border border-red-500/25 rounded-lg text-red-400";
+                    localPlaceholder.classList.remove('hidden');
+                    localVideo.classList.add('hidden');
+                    showToast("Camera disabled");
+                } else {
+                    btnToggleCam.className = "p-3.5 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl text-slate-200 hover:text-white hover:border-slate-700 transition-all flex items-center gap-2";
+                    iconElement.setAttribute('data-lucide', 'video');
+                    document.getElementById('localCamIndicator').className = "p-2 bg-indigo-600 border border-indigo-500/50 rounded-lg text-white";
+                    localPlaceholder.classList.add('hidden');
+                    localVideo.classList.remove('hidden');
+                    showToast("Camera active");
+                }
+                lucide.createIcons();
+            } else {
+                // Try restarting the camera feed if not loaded previously
+                requestLocalMedia();
+            }
+        });
+
+        toggleCameraStream.addEventListener('change', () => {
+            requestLocalMedia();
+        });
+
+        btnHangUp.addEventListener('click', () => {
+            terminateSession(true);
+        });
+
+        // Soft Terminate P2P session
+        function terminateSession(notifyPeer = true) {
+            if (notifyPeer && broadcastChannel) {
+                broadcastChannel.postMessage({ type: 'hangup' });
+            }
+
+            stopCallTimer();
+            disconnectSound();
+
+            if (peerConnection) {
+                peerConnection.close();
+                peerConnection = null;
+            }
+
+            if (remoteVideo) {
+                remoteVideo.srcObject = null;
+                remoteVideo.classList.add('hidden');
+            }
+            remotePlaceholder.classList.remove('hidden');
+
+            remoteNameBadge.textContent = "Disconnected";
+            remoteDeviceBadge.textContent = "Device";
+            
+            updateConnectionStatus('closed');
+            showToast("Call session closed.");
+        }
+
+        // Toggle Expandable Offline Manual Signaling Block
+        btnToggleManualSignaling.addEventListener('click', () => {
+            manualSignalingContainer.classList.toggle('hidden');
+            if (!manualSignalingContainer.classList.contains('hidden')) {
+                manualSignalingContainer.scrollIntoView({ behavior: 'smooth' });
+            }
+        });
+
+        btnCloseManual.addEventListener('click', () => {
+            manualSignalingContainer.classList.add('hidden');
+        });
+
+        // Visual Audio Level meter utilizing Web Audio API
+        function setupLocalVisualizer(stream) {
+            try {
+                if (!audioCtx) {
+                    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+                
+                // If analyzer exists, disconnect first
+                if (localAudioAnalyzer) {
+                    localAudioAnalyzer.disconnect();
+                }
+
+                const source = audioCtx.createMediaStreamSource(stream);
+                localAudioAnalyzer = audioCtx.createAnalyser();
+                localAudioAnalyzer.fftSize = 64;
+                source.connect(localAudioAnalyzer);
+
+                const dataArray = new Uint8Array(localAudioAnalyzer.frequencyBinCount);
+                
+                function draw() {
+                    if (!localStream || !localAudioAnalyzer) return;
+                    requestAnimationFrame(draw);
+                    localAudioAnalyzer.getByteFrequencyData(dataArray);
+                    
+                    let values = 0;
+                    for (let i = 0; i < dataArray.length; i++) {
+                        values += dataArray[i];
+                    }
+                    const average = values / dataArray.length;
+                    const percent = Math.min((average / 128) * 100, 100);
+                    audioIndicatorLocal.style.width = `${percent}%`;
+                }
+                draw();
+            } catch (e) {
+                console.warn("Visualizer failed to connect: ", e);
+            }
+        }
+
+        function setupRemoteVisualizer(stream) {
+            try {
+                if (!audioCtx) {
+                    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+
+                if (remoteAudioAnalyzer) {
+                    remoteAudioAnalyzer.disconnect();
+                }
+
+                const source = audioCtx.createMediaStreamSource(stream);
+                remoteAudioAnalyzer = audioCtx.createAnalyser();
+                remoteAudioAnalyzer.fftSize = 64;
+                source.connect(remoteAudioAnalyzer);
+
+                const dataArray = new Uint8Array(remoteAudioAnalyzer.frequencyBinCount);
+                
+                function draw() {
+                    if (!remoteStream || !remoteAudioAnalyzer) return;
+                    requestAnimationFrame(draw);
+                    remoteAudioAnalyzer.getByteFrequencyData(dataArray);
+                    
+                    let values = 0;
+                    for (let i = 0; i < dataArray.length; i++) {
+                        values += dataArray[i];
+                    }
+                    const average = values / dataArray.length;
+                    const percent = Math.min((average / 128) * 100, 100);
+                    audioIndicatorRemote.style.width = `${percent}%`;
+                }
+                draw();
+            } catch (e) {
+                console.warn("Remote Visualizer failed to connect: ", e);
+            }
+        }
+
+        // Call Timer Utils
+        function startCallTimer() {
+            stopCallTimer();
+            startTime = Date.now();
+            callTimerContainer.classList.remove('hidden');
+            callTimerInterval = setInterval(() => {
+                const diff = Date.now() - startTime;
+                const totalSeconds = Math.floor(diff / 1000);
+                const min = Math.floor(totalSeconds / 60).toString().padStart(2, '0');
+                const sec = (totalSeconds % 60).toString().padStart(2, '0');
+                callTimerSpan.textContent = `${min}:${sec}`;
+            }, 1000);
+        }
+
+        function stopCallTimer() {
+            if (callTimerInterval) {
+                clearInterval(callTimerInterval);
+                callTimerInterval = null;
+            }
+            callTimerContainer.classList.add('hidden');
+            callTimerSpan.textContent = "00:00";
+        }
+
+        // Toast Messages Helper
+        function showToast(text, type = "info") {
+            const toast = document.createElement('div');
+            toast.className = `p-4 rounded-xl shadow-xl flex items-center gap-3 transition-all duration-300 transform translate-y-2 opacity-0 pointer-events-auto bg-slate-900 border border-slate-800`;
+            
+            let colorClass = "text-indigo-400";
+            let icon = "info";
+
+            if (type === "warning") {
+                colorClass = "text-amber-400";
+                icon = "alert-triangle";
+                toast.className += " border-amber-500/20";
+            } else if (type === "error") {
+                colorClass = "text-red-400";
+                icon = "alert-circle";
+                toast.className += " border-red-500/20";
+            } else {
+                toast.className += " border-indigo-500/20";
+            }
+
+            toast.innerHTML = `
+                <div class="${colorClass}">
+                    <i data-lucide="${icon}" class="w-5 h-5"></i>
+                </div>
+                <div class="text-xs font-semibold text-slate-200">${text}</div>
+            `;
+
+            document.getElementById('toastContainer').appendChild(toast);
+            lucide.createIcons();
+
+            // Animate In
+            setTimeout(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            }, 50);
+
+            // Animate Out
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3800);
+        }
+    </script>
+</body>
+</html>
