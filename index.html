@@ -627,10 +627,7 @@
                 if (peerConnection) {
                     // Get existing senders
                     const senders = peerConnection.getSenders();
-                    // Remove old tracks? Actually we can replace tracks on senders.
-                    // But easier: add new tracks and remove old ones.
-                    // We'll just add all tracks from new stream.
-                    // Remove existing tracks first (by stopping them in senders)
+                    // Remove old tracks
                     for (const sender of senders) {
                         peerConnection.removeTrack(sender);
                     }
@@ -1458,8 +1455,7 @@
             // But we also need to ensure we call it for manual mode.
             // Actually handleIncomingSdp does not automatically answer, it only sets remote desc.
             // We need to answer if it's an offer.
-            // We'll add logic inside handleIncomingSdp to trigger answer if it's an offer.
-            // We'll modify handleIncomingSdp to call createAndSendAnswer if type === 'offer' and we are not initiator.
+            // We'll add logic inside handleIncomingSdp to trigger answer if it's an offer and we are not initiator.
             // Already done in the function above. So it's fine.
         });
 
